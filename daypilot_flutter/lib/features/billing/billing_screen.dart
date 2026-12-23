@@ -161,6 +161,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
+  Future<void> _openLink(String url) async {
+    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  }
+
   Future<void> _buy(ProductDetails product) async {
     setState(() {
       _actionBusy = true;
@@ -263,7 +267,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                     ],
                   ),
                 ),
-                if (_isIos && isFree && _iapReady && _storeProducts.isNotEmpty) ...[
+                if (_isIos) ...[
                   const SizedBox(height: 20),
                   Text(
                     'Subscribe with Apple',
@@ -272,35 +276,61 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                         ),
                   ),
                   const SizedBox(height: 8),
-                  ..._storeProducts.map((p) {
-                    final label = DayPilotIapProducts.labelFor(p.id);
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: FilledButton(
-                        onPressed: _actionBusy ? null : () => _buy(p),
-                        child: Text('Upgrade to $label — ${p.price}'),
+                  if (isFree && _iapReady && _storeProducts.isNotEmpty)
+                    ..._storeProducts.map((p) {
+                      final label = DayPilotIapProducts.labelFor(p.id);
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: FilledButton(
+                          onPressed: _actionBusy ? null : () => _buy(p),
+                          child: Text('$label — ${p.price} / month'),
+                        ),
+                      );
+                    }),
+                  Text(
+                    'Personal, Business, and Enterprise are 1-month auto-renewable subscriptions. '
+                    'Payment is charged to your Apple ID when you confirm. '
+                    'The plan renews unless you cancel at least 24 hours before the period ends. '
+                    'You can manage or cancel it in your App Store account settings.',
+                    style: TextStyle(
+                      color: DayPilotScheme.of(context).textSecondary,
+                      fontSize: 13,
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 12,
+                    children: [
+                      TextButton(
+                        onPressed: () => _openLink('https://www.daypilot.co/privacy'),
+                        child: const Text('Privacy Policy'),
                       ),
-                    );
-                  }),
+                      TextButton(
+                        onPressed: () => _openLink(
+                          'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/',
+                        ),
+                        child: const Text('Terms of Use'),
+                      ),
+                    ],
+                  ),
                   OutlinedButton(
                     onPressed: _actionBusy ? null : _restore,
-                    child: Text('Restore purchases'),
+                    child: const Text('Restore purchases'),
                   ),
                 ],
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: _actionBusy ? null : _upgradeOnWeb,
-                  child: Text(
-                    _isIos
-                        ? 'Manage on web (Stripe)'
-                        : 'Upgrade / manage on web',
+                if (!_isIos) ...[
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: _actionBusy ? null : _upgradeOnWeb,
+                    child: const Text('Upgrade / manage on web'),
                   ),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton(
-                  onPressed: _actionBusy ? null : _openPortal,
-                  child: Text('Open Stripe portal'),
-                ),
+                  const SizedBox(height: 10),
+                  OutlinedButton(
+                    onPressed: _actionBusy ? null : _openPortal,
+                    child: const Text('Open Stripe portal'),
+                  ),
+                ],
               ],
             ),
     );
