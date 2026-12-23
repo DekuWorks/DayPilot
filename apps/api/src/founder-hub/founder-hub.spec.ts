@@ -233,6 +233,7 @@ describe('founder hub', () => {
       ownerUserId: 'owner-user',
       apnsReady: false,
       resendReady: false,
+      now: () => NOW,
     });
 
     await expect(flow.listPeople('member')).rejects.toMatchObject({
