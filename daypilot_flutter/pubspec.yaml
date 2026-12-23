@@ -55,7 +55,9 @@ dependencies:
   # Pinned. 0.4.13+1 requires Flutter 3.41. StoreKit 2 in 0.4.11 is what the
   # billing purchase path calls directly.
   in_app_purchase_storekit: 0.4.11
-  device_calendar: ^3.9.0
+  # Local copy of 3.9.0 with Android build repairs. See its PATCHES.md.
+  device_calendar:
+    path: third_party/device_calendar
   flutter_secure_storage: ^11.0.0
   image_picker: ^1.2.0
   flutter_svg: ^2.2.0
