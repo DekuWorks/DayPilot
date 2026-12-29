@@ -18,7 +18,7 @@ class ThemeModeController extends Notifier<ThemeMode> {
   }
 
   /// Applies the theme immediately and reports whether the local write saved.
-  /// Existing callers can continue using [setMode]'s Future<void> API.
+  /// Existing callers can continue using [setMode]'s `Future<void>` API.
   Future<bool> setModeWithResult(ThemeMode mode) async {
     state = mode;
     final saved = await ref.read(sharedPreferencesProvider).setString(

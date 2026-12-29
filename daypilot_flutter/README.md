@@ -8,7 +8,7 @@ After sign-in, the app uses **Today, Calendar, Tasks, and Insights** as its four
 
 ## Prerequisites
 
-- Flutter stable (SDK `^3.11` per `pubspec.yaml`)
+- Flutter stable (CI pins 3.47.7; Dart SDK constraint is in `pubspec.yaml`)
 - Xcode (iOS **15.0+** deployment target — required by Firebase 12.x), Android Studio / SDK (Android)
 - A Supabase project with tables the app expects (`events`, `calendars`, etc.—align with your Supabase schema)
 

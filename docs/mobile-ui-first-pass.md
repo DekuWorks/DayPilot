@@ -16,7 +16,7 @@ The browser companion uses local sample events and tasks to review the visual di
 
 ## Native verification
 
-Run from a complete repository checkout, with Flutter stable available:
+Run from a complete repository checkout. CI pins Flutter 3.47.7, the SDK used by the baseline's successful analysis/tests and unsigned iOS build. Android CI selects Temurin Java 17 to avoid the runner's incompatible Java 25 default. Keep SDK upgrades deliberate rather than introducing a framework migration during UI review.
 
 ```sh
 cd daypilot_flutter
