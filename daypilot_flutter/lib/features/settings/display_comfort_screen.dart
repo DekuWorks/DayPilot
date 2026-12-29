@@ -32,10 +32,8 @@ class _DisplayComfortScreenState extends ConsumerState<DisplayComfortScreen> {
     setState(() => _saveFailed = !saved);
   }
 
-  Future<bool> _saveTheme(ThemeMode mode) async {
-    await ref.read(themeModeProvider.notifier).setMode(mode);
-    return true;
-  }
+  Future<bool> _saveTheme(ThemeMode mode) =>
+      ref.read(themeModeProvider.notifier).setModeWithResult(mode);
 
   Future<bool> _retry() async {
     final mode = ref.read(themeModeProvider);
