@@ -51,3 +51,7 @@ Android device-calendar import requires a separate permission review before rele
 Review this work on its feature branch and draft pull request. A browser preview or an unsigned CI build is not a signed device release. App Store/TestFlight submission and production deployment remain separate steps after native review.
 
 Full calendar redesign, AI brief behavior, production deep-link changes, optional 3D artwork, and a complete accessibility audit are later passes. The first pass should establish a clear and reliable everyday mobile experience before those additions.
+
+## Current logo transparency
+
+The shared in-app `assets/branding/logo_mark.png` now uses a transparent cutout of the current green DayPilot D/arrow mark. This removes the baked-in black rectangle on login, signup, and Pilot Brief. The original centered padding is retained approximately; the preview frames the same image in its header. App icons and the separately configured launch-screen background require their own release review and are unchanged in this pass.
