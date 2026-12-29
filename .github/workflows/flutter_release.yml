@@ -80,9 +80,15 @@ jobs:
     if: inputs.build_ios || inputs.upload_ios_to_testflight
     runs-on: macos-latest
     timeout-minutes: 60
-    env:
-      DAYPILOT_SIGNING_DIR: ${{ runner.temp }}/daypilot-ios-signing
     steps:
+      - name: Initialize iOS signing workspace
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          umask 077
+          DAYPILOT_SIGNING_DIR="$RUNNER_TEMP/daypilot-ios-signing"
+          printf 'DAYPILOT_SIGNING_DIR=%s\n' "$DAYPILOT_SIGNING_DIR" >> "$GITHUB_ENV"
+          mkdir -p "$DAYPILOT_SIGNING_DIR"
       - uses: actions/checkout@v4
       - name: Validate iOS inputs and production defines
         env:
@@ -415,6 +421,7 @@ jobs:
         if: always()
         working-directory: ${{ github.workspace }}
         run: |
+          export DAYPILOT_SIGNING_DIR="${DAYPILOT_SIGNING_DIR:-$RUNNER_TEMP/daypilot-ios-signing}"
           if [ -f "$DAYPILOT_SIGNING_DIR/signing.keychain-db" ]; then
             security delete-keychain "$DAYPILOT_SIGNING_DIR/signing.keychain-db" || \
               echo "::warning::Temporary keychain removal failed; continue cleaning the other release files."
