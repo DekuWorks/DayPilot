@@ -1,10 +1,10 @@
 # DayPilot Flutter (maintenance)
 
-**Status (2026-08-15):** Tester daily driver (TestFlight 1.0.0 (12), bundle `com.dekuworks.daypilot`). **No new features.** Crash, sync, auth, and TestFlight keep-alive only. New iOS work is SwiftUI in `apps/ios/` (ADR-004). Do not delete this app until SwiftUI can do daily calendar + sync + auth.
+**UI review (2026-12-29):** This Flutter app is the current mobile implementation (bundle `com.dekuworks.daypilot`). The requested mobile UI/UX first pass updates its existing screens; see `../docs/mobile-ui-first-pass.md` for scope and device acceptance checks. A separate SwiftUI implementation is in `apps/ios/` (ADR-004). Keep Flutter until native parity and a release decision are established.
 
 Mobile client for DayPilot. **Option C:** Supabase auth + Nest API for events — see **`../docs/OPTION_C_SETUP.md`** (full walkthrough) and **`../docs/SUPABASE_API_ALIGNMENT.md`** (architecture).
 
-After sign-in, the app opens a **single dashboard** (`/dashboard`) with the **cream + teal** DayPilot theme (aligned with the Next.js marketing site) and the calendar as the main surface. **Insights** is available from the header icon (not a separate tab bar). Old **`/calendar`** URLs redirect to **`/dashboard`**.
+After sign-in, the app uses **Today, Calendar, Tasks, and Insights** as its four primary destinations. The existing forest and sage green theme supports light and dark appearances. Display & comfort settings are available at `/settings/accessibility`; these presentation preferences do not change account or calendar data.
 
 ## Prerequisites
 
@@ -99,3 +99,4 @@ flutter build apk   # or ios, appbundle
 1. Run through **`docs/FLUTTER_QA_CHECKLIST.md`** on a device.
 2. Resolve **Supabase vs Nest** data alignment for production (`docs/SUPABASE_API_ALIGNMENT.md`).
 3. **Internal testing**: TestFlight / Play Console — **`docs/MOBILE_INTERNAL_RELEASE.md`** and GitHub workflow **Flutter release**.
+

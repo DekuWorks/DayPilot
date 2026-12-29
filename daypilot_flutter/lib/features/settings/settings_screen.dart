@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers/bootstrap_providers.dart';
 import '../../core/providers/repository_providers.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/theme/theme_mode_provider.dart';
 import '../../core/widgets/feature_scaffold.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../data/services/avatar_upload_service.dart';
@@ -142,7 +141,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.dp;
-    final themeMode = ref.watch(themeModeProvider);
     final display = [_first.text.trim(), _last.text.trim()]
         .where((s) => s.isNotEmpty)
         .join(' ');
@@ -159,13 +157,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         fontWeight: FontWeight.w700,
                       ),
                 ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Light mode'),
-                  value: themeMode == ThemeMode.light,
-                  activeThumbColor: colors.accent,
-                  onChanged: (v) =>
-                      ref.read(themeModeProvider.notifier).setLight(v),
+                const SizedBox(height: 12),
+                NavTile(
+                  icon: Icons.tune_rounded,
+                  title: 'Display & comfort',
+                  subtitle: 'Appearance, reading size, layout, and motion',
+                  onTap: () => context.push('/settings/accessibility'),
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -335,3 +332,4 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 }
+
