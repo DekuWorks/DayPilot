@@ -81,6 +81,7 @@ class _DisplayComfortScreenState extends ConsumerState<DisplayComfortScreen> {
                 // A scrolling heading can grow with text size without a fixed
                 // app-bar height clipping it on smaller phones.
                 Semantics(
+                  container: true,
                   header: true,
                   child: Text(
                     'Display & comfort',
@@ -233,6 +234,7 @@ class _PreferenceSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Semantics(
+              container: true,
               header: true,
               child: Text(
                 title,
@@ -284,37 +286,40 @@ class _ComfortRadioTileState<T> extends State<_ComfortRadioTile<T>> {
   @override
   Widget build(BuildContext context) {
     final colors = context.dp;
-    return RawRadio<T>(
-      value: widget.value,
-      enabled: true,
-      toggleable: false,
-      autofocus: false,
-      focusNode: _focusNode,
-      groupRegistry: RadioGroup.maybeOf<T>(context),
-      mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
-      builder: (context, state) {
-        final selected = state.value == true;
-        final focused = state.states.contains(WidgetState.focused);
-        return Semantics(
-          label: widget.title,
-          hint: widget.description,
-          child: ExcludeSemantics(
-            child: _PreferenceTileBody(
-              title: widget.title,
-              description: widget.description,
-              focused: focused,
-              selected: selected,
-              leading: Icon(
-                selected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_off_rounded,
-                color: selected ? colors.accent : colors.textSecondary,
-                size: 24,
+    return Semantics(
+      container: true,
+      child: RawRadio<T>(
+        value: widget.value,
+        enabled: true,
+        toggleable: false,
+        autofocus: false,
+        focusNode: _focusNode,
+        groupRegistry: RadioGroup.maybeOf<T>(context),
+        mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
+        builder: (context, state) {
+          final selected = state.value == true;
+          final focused = state.states.contains(WidgetState.focused);
+          return Semantics(
+            label: widget.title,
+            hint: widget.description,
+            child: ExcludeSemantics(
+              child: _PreferenceTileBody(
+                title: widget.title,
+                description: widget.description,
+                focused: focused,
+                selected: selected,
+                leading: Icon(
+                  selected
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_off_rounded,
+                  color: selected ? colors.accent : colors.textSecondary,
+                  size: 24,
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -348,6 +353,7 @@ class _ComfortSwitchTileState extends State<_ComfortSwitchTile> {
   Widget build(BuildContext context) {
     final colors = context.dp;
     return Semantics(
+      container: true,
       label: widget.title,
       hint: widget.description,
       enabled: true,

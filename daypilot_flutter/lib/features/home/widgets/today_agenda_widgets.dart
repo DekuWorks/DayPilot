@@ -299,6 +299,12 @@ class _TodayDisclosureState extends State<TodayDisclosure> {
   @override
   Widget build(BuildContext context) {
     final colors = context.dp;
+    final content = _expanded
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: widget.child,
+          )
+        : const SizedBox(width: double.infinity);
     return Material(
       color: colors.surfacePrimary,
       shape: RoundedRectangleBorder(
@@ -359,18 +365,14 @@ class _TodayDisclosureState extends State<TodayDisclosure> {
               ),
             ),
           ),
-          AnimatedSize(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 160),
-            alignment: Alignment.topCenter,
-            child: _expanded
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                    child: widget.child,
-                  )
-                : const SizedBox(width: double.infinity),
-          ),
+          if (MediaQuery.disableAnimationsOf(context))
+            content
+          else
+            AnimatedSize(
+              duration: const Duration(milliseconds: 160),
+              alignment: Alignment.topCenter,
+              child: content,
+            ),
         ],
       ),
     );

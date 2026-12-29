@@ -179,7 +179,9 @@ class _TabGeometry {
         : 1;
     return _TabGeometry(
       columns: columns,
-      rowHeight: math.max(kCapsuleBarHeight, textHeight + 48),
+      // Icon (24), gap (4), inner padding (16), outer padding (4),
+      // and the outline's layout padding (2) all sit outside the label.
+      rowHeight: math.max(kCapsuleBarHeight, (textHeight + 50).ceilToDouble()),
     );
   }
 }
@@ -219,7 +221,9 @@ class _CapsuleTab extends StatelessWidget {
             decoration: BoxDecoration(
               color: selected ? colors.surfaceSecondary : Colors.transparent,
               borderRadius: BorderRadius.circular(16),
-              border: selected ? Border.all(color: colors.accent) : null,
+              border: Border.all(
+                color: selected ? colors.accent : Colors.transparent,
+              ),
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),

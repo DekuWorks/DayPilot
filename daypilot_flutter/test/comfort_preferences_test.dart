@@ -147,72 +147,99 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
+    try {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-        child: MaterialApp(
-          // Avoid a network font fetch; all production colors still apply.
-          theme: ThemeData(
-            useMaterial3: true,
-            brightness: Brightness.dark,
-            extensions: const [DayPilotScheme.dark],
-          ),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: const TextScaler.linear(2.0),
-              disableAnimations: true,
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+          child: MaterialApp(
+            // Avoid a network font fetch; all production colors still apply.
+            theme: ThemeData(
+              useMaterial3: true,
+              brightness: Brightness.dark,
+              extensions: const [DayPilotScheme.dark],
             ),
-            child: child!,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+                disableAnimations: true,
+              ),
+              child: child!,
+            ),
+            home: const DisplayComfortScreen(),
           ),
-          home: const DisplayComfortScreen(),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
 
-    final calm = find.byKey(const ValueKey('calm-layout'));
-    await tester.scrollUntilVisible(calm, 250);
-    expect(tester.getSize(calm).height, greaterThanOrEqualTo(48));
-    expect(
-      tester.getSemantics(calm),
-      isSemantics(label: 'Calm layout', hasToggledState: true, isToggled: true),
-    );
-    await tester.tap(calm);
-    await tester.pumpAndSettle();
-    expect(prefs.getBool(kCalmLayoutPrefsKey), isFalse);
-    expect(
-      tester.getSemantics(calm),
-      isSemantics(label: 'Calm layout', hasToggledState: true, isToggled: false),
-    );
+      final calm = find.byKey(const ValueKey('calm-layout'));
+      await tester.scrollUntilVisible(calm, 250);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(calm).height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getSemantics(calm),
+        isSemantics(
+          label: 'Calm layout',
+          hasToggledState: true,
+          isToggled: true,
+          isHeader: false,
+        ),
+      );
+      await tester.tap(calm);
+      await tester.pumpAndSettle();
+      expect(prefs.getBool(kCalmLayoutPrefsKey), isFalse);
+      expect(
+        tester.getSemantics(calm),
+        isSemantics(
+          label: 'Calm layout',
+          hasToggledState: true,
+          isToggled: false,
+          isHeader: false,
+        ),
+      );
 
-    final largest = find.text('Largest');
-    await tester.scrollUntilVisible(largest, 300);
-    await tester.tap(largest);
-    await tester.pumpAndSettle();
-    expect(prefs.getDouble(kTextScalePrefsKey), 1.3);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Largest')),
-      isSemantics(
-        label: 'Largest',
-        hasCheckedState: true,
-        isChecked: true,
-        isInMutuallyExclusiveGroup: true,
-      ),
-    );
+      final largest = find.text('Largest');
+      await tester.scrollUntilVisible(largest, 300);
+      await tester.pumpAndSettle();
+      await tester.tap(largest);
+      await tester.pumpAndSettle();
+      expect(prefs.getDouble(kTextScalePrefsKey), 1.3);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Largest')),
+        isSemantics(
+          label: 'Largest',
+          hasCheckedState: true,
+          isChecked: true,
+          isInMutuallyExclusiveGroup: true,
+          isHeader: false,
+        ),
+      );
 
-    final motion = find.byKey(const ValueKey('reduce-motion'));
-    await tester.scrollUntilVisible(motion, 300);
-    await tester.tap(motion);
-    await tester.pumpAndSettle();
-    expect(prefs.getBool(kReduceMotionPrefsKey), isTrue);
-    expect(tester.getSize(motion).height, greaterThanOrEqualTo(48));
-    expect(tester.takeException(), isNull);
-    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      final motion = find.byKey(const ValueKey('reduce-motion'));
+      await tester.scrollUntilVisible(motion, 300);
+      await tester.pumpAndSettle();
+      await tester.tap(motion);
+      await tester.pumpAndSettle();
+      expect(prefs.getBool(kReduceMotionPrefsKey), isTrue);
+      expect(tester.getSize(motion).height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getSemantics(motion),
+        isSemantics(
+          label: 'Reduce motion',
+          hasToggledState: true,
+          isToggled: true,
+          isHeader: false,
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    } finally {
+      // Flutter verifies outstanding handles before package:test tearDown.
+      semantics.dispose();
+    }
   });
 }
 

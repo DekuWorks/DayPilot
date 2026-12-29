@@ -39,38 +39,41 @@ void main() {
   ) async {
     _phoneSize(tester, width: 390);
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
-    int? destination;
-    await tester.pumpWidget(
-      _app(
-        Scaffold(
-          body: const SizedBox.expand(),
-          bottomNavigationBar: CapsuleTabBar(
-            selectedIndex: 1,
-            onDestinationSelected: (index) => destination = index,
+    try {
+      int? destination;
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: const SizedBox.expand(),
+            bottomNavigationBar: CapsuleTabBar(
+              selectedIndex: 1,
+              onDestinationSelected: (index) => destination = index,
+            ),
           ),
         ),
-      ),
-    );
-
-    for (final entry in kAppShellDestinations) {
-      final finder = find.bySemanticsLabel(entry.label);
-      expect(
-        tester.getSemantics(finder),
-        isSemantics(
-          label: entry.label,
-          isButton: true,
-          hasTapAction: true,
-          isSelected: entry.label == 'Calendar',
-        ),
       );
-      final size = tester.getSize(finder);
-      expect(size.width, greaterThanOrEqualTo(48));
-      expect(size.height, greaterThanOrEqualTo(48));
+
+      for (final entry in kAppShellDestinations) {
+        final finder = find.bySemanticsLabel(entry.label);
+        expect(
+          tester.getSemantics(finder),
+          isSemantics(
+            label: entry.label,
+            isButton: true,
+            hasTapAction: true,
+            isSelected: entry.label == 'Calendar',
+          ),
+        );
+        final size = tester.getSize(finder);
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
+      }
+      await tester.tap(find.text('Tasks'));
+      expect(destination, 2);
+      expect(tester.takeException(), isNull);
+    } finally {
+      semantics.dispose();
     }
-    await tester.tap(find.text('Tasks'));
-    expect(destination, 2);
-    expect(tester.takeException(), isNull);
   });
 
   testWidgets('navigation reflows at 200 percent text on a narrow phone', (
@@ -107,68 +110,74 @@ void main() {
   ) async {
     _phoneSize(tester);
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
-    var opened = false;
-    const title = 'Project planning with the accessibility research team';
-    final event = EventRecord(
-      id: 'event-1',
-      title: title,
-      startsAt: DateTime(2026, 12, 29, 11),
-      endsAt: DateTime(2026, 12, 29, 12),
-      location: 'Main campus, room 201',
-    );
-    await tester.pumpWidget(
-      _app(
-        Scaffold(
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: TodayAgendaEventCard(
-              event: event,
-              onOpen: () => opened = true,
+    try {
+      var opened = false;
+      const title = 'Project planning with the accessibility research team';
+      final event = EventRecord(
+        id: 'event-1',
+        title: title,
+        startsAt: DateTime(2026, 12, 29, 11),
+        endsAt: DateTime(2026, 12, 29, 12),
+        location: 'Main campus, room 201',
+      );
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: TodayAgendaEventCard(
+                event: event,
+                onOpen: () => opened = true,
+              ),
             ),
           ),
+          textScale: 2,
         ),
-        textScale: 2,
-      ),
-    );
-    expect(tester.takeException(), isNull);
-    expect(find.text(title), findsOneWidget);
-    final node = tester.getSemantics(
-      find.bySemanticsLabel(RegExp('^Project planning')),
-    );
-    expect(node.label, contains(title));
-    expect(node.label, contains('Main campus, room 201'));
-    expect(node, isSemantics(isButton: true, hasTapAction: true));
-    await tester.tap(find.text(title));
-    expect(opened, isTrue);
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text(title), findsOneWidget);
+      final node = tester.getSemantics(
+        find.bySemanticsLabel(RegExp('^Project planning')),
+      );
+      expect(node.label, contains(title));
+      expect(node.label, contains('Main campus, room 201'));
+      expect(node, isSemantics(isButton: true, hasTapAction: true));
+      await tester.tap(find.text(title));
+      expect(opened, isTrue);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('all-day agenda labels do not announce misleading clock times', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
-    await tester.pumpWidget(
-      _app(
-        Scaffold(
-          body: TodayAgendaEventCard(
-            event: EventRecord(
-              id: 'all-day',
-              title: 'Campus orientation',
-              startsAt: DateTime(2026, 12, 29),
-              endsAt: DateTime(2026, 12, 30),
-              allDay: true,
+    try {
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: TodayAgendaEventCard(
+              event: EventRecord(
+                id: 'all-day',
+                title: 'Campus orientation',
+                startsAt: DateTime(2026, 12, 29),
+                endsAt: DateTime(2026, 12, 30),
+                allDay: true,
+              ),
+              onOpen: () {},
             ),
-            onOpen: () {},
           ),
         ),
-      ),
-    );
-    expect(find.text('All day'), findsOneWidget);
-    final node = tester.getSemantics(
-      find.bySemanticsLabel('Campus orientation. All day'),
-    );
-    expect(node, isSemantics(isButton: true, hasTapAction: true));
+      );
+      expect(find.text('All day'), findsOneWidget);
+      final node = tester.getSemantics(
+        find.bySemanticsLabel('Campus orientation. All day'),
+      );
+      expect(node, isSemantics(isButton: true, hasTapAction: true));
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('date strip keeps selected dates and large labels usable', (
@@ -176,34 +185,37 @@ void main() {
   ) async {
     _phoneSize(tester);
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
-    DateTime? picked;
-    await tester.pumpWidget(
-      _app(
-        Scaffold(
-          body: Padding(
-            padding: const EdgeInsets.all(16),
-            child: TodayDateStrip(
-              selected: DateTime(2026, 12, 29),
-              onSelect: (date) => picked = date,
+    try {
+      DateTime? picked;
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: TodayDateStrip(
+                selected: DateTime(2026, 12, 29),
+                onSelect: (date) => picked = date,
+              ),
             ),
           ),
+          textScale: 2,
         ),
-        textScale: 2,
-      ),
-    );
-    await tester.pump();
-    final selected = find.bySemanticsLabel(RegExp('^Tuesday, 29 December'));
-    expect(
-      tester.getSemantics(selected),
-      isSemantics(isButton: true, isSelected: true, hasTapAction: true),
-    );
-    expect(tester.getSize(selected).width, greaterThanOrEqualTo(48));
-    expect(tester.getSize(selected).height, greaterThanOrEqualTo(48));
-    await tester.ensureVisible(find.text('Wed'));
-    await tester.tap(find.text('Wed'));
-    expect(picked, DateTime(2026, 12, 30));
-    expect(tester.takeException(), isNull);
+      );
+      await tester.pump();
+      final selected = find.bySemanticsLabel(RegExp('^Tuesday, 29 December'));
+      expect(
+        tester.getSemantics(selected),
+        isSemantics(isButton: true, isSelected: true, hasTapAction: true),
+      );
+      expect(tester.getSize(selected).width, greaterThanOrEqualTo(48));
+      expect(tester.getSize(selected).height, greaterThanOrEqualTo(48));
+      await tester.ensureVisible(find.text('Wed'));
+      await tester.tap(find.text('Wed'));
+      expect(picked, DateTime(2026, 12, 30));
+      expect(tester.takeException(), isNull);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('secondary tools can be opened with reduced motion enabled', (
@@ -211,32 +223,42 @@ void main() {
   ) async {
     _phoneSize(tester);
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
-    await tester.pumpWidget(
-      _app(
-        const Scaffold(
-          body: SingleChildScrollView(
-            padding: EdgeInsets.all(16),
-            child: TodayDisclosure(
-              title: 'More tools',
-              description: 'Booking links and more',
-              child: Text('Booking links'),
+    try {
+      await tester.pumpWidget(
+        _app(
+          const Scaffold(
+            body: SingleChildScrollView(
+              padding: EdgeInsets.all(16),
+              child: TodayDisclosure(
+                title: 'More tools',
+                description: 'Booking links and more',
+                child: Text('Booking links'),
+              ),
             ),
           ),
+          textScale: 2,
+          reduceMotion: true,
         ),
-        textScale: 2,
-        reduceMotion: true,
-      ),
-    );
-    expect(find.text('Booking links'), findsNothing);
-    expect(tester.getSemantics(find.bySemanticsLabel('More tools')).value, 'Collapsed');
-    await tester.tap(find.text('More tools'));
-    await tester.pump();
-    expect(find.text('Booking links').hitTestable(), findsOneWidget);
-    expect(tester.getSemantics(find.bySemanticsLabel('More tools')).value, 'Expanded');
-    await tester.tap(find.text('More tools'));
-    await tester.pump();
-    expect(find.text('Booking links'), findsNothing);
-    expect(tester.takeException(), isNull);
+      );
+      expect(find.text('Booking links'), findsNothing);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('More tools')).value,
+        'Collapsed',
+      );
+      await tester.tap(find.text('More tools'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Booking links').hitTestable(), findsOneWidget);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('More tools')).value,
+        'Expanded',
+      );
+      await tester.tap(find.text('More tools'));
+      await tester.pump();
+      expect(find.text('Booking links'), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      semantics.dispose();
+    }
   });
 }

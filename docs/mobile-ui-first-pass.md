@@ -27,7 +27,9 @@ flutter test
 
 For a simulator or physical device, use the existing local configuration workflow in `daypilot_flutter/README.md` and run with the existing, gitignored `dart-define.json`. Do not commit credentials or replace production configuration for a design review.
 
-The existing Flutter mobile CI workflow runs analysis/tests, an Android debug build, and an iOS build without code signing. The baseline commit `f830004679909cd008b0b8ac5a1e335786eaed08` passed analysis/tests and the unsigned iOS build. Its Android job failed while configuring `device_calendar` 3.9.0 because the plugin did not declare an Android namespace. That baseline issue is separate from this UI change; consult the feature branch's current checks for its own result.
+The existing Flutter mobile CI workflow runs analysis/tests, an Android debug build, and an iOS build without code signing. The baseline commit `f830004679909cd008b0b8ac5a1e335786eaed08` passed analysis/tests and the unsigned iOS build. Its Android job failed while configuring `device_calendar` 3.9.0 because the plugin did not declare an Android namespace. This branch supplies only that plugin's missing namespace using its existing package identity, before app evaluation. The compatibility shim keeps the plugin version, Dart API, and manifest permissions unchanged. Consult the feature branch's current checks for its build result.
+
+The general project CI also exposed a time-sensitive founder-hub test fixture. That fixture now supplies the flow's existing test clock, keeping the active-subscription assertion independent of the calendar date. Production entitlement logic and test assertions are unchanged.
 
 ## Device acceptance checklist
 
@@ -39,6 +41,8 @@ The existing Flutter mobile CI workflow runs analysis/tests, an Android debug bu
 6. Increase system text size and use a narrow device. Confirm labels, agenda cards, settings, and event details remain readable without clipped controls or horizontal scrolling.
 7. Use VoiceOver on iOS and TalkBack on Android. Check reading order, selected tab announcements, switch names/states, event actions, error messages, and focus after navigation.
 8. Check calendar sync, notifications, session renewal, and task updates using the existing regression checklist. The UI pass does not replace those release checks.
+
+Android device-calendar import requires a separate permission review before release: the inspected application and plugin manifests do not declare the calendar permissions expected by the existing import service. This UI review does not silently add device permissions. A successful APK build alone does not verify calendar access on a handset.
 
 ## Release boundary
 
