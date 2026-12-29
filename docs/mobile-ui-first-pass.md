@@ -31,7 +31,19 @@ The existing Flutter mobile CI workflow runs analysis/tests, an Android debug bu
 
 The next Android run (`52602431786`) failed while creating the calendar plugin's Java compile task: Java 9+ source requires compileSdk 30 or above. The same plugin-specific compatibility block now floors only that library's compileSdk at 30 through AGP's `finalizeDsl` callback, after the plugin's own DSL is evaluated and before task creation. The existing namespace and Java 17 fixes remain in place. The app's compileSdk, minSdk, targetSdk, permissions, and dependency versions remain unchanged.
 
-Android CI also reported that `flutter_secure_storage` requires compileSdk 37 while the app uses 36. The app SDK setting remains unchanged; this separate compatibility requirement must be assessed if it blocks the next build.
+### Confirmed results at head 9974bb7
+
+For commit `9974bb7b8a2a82a1759afee5ddd2fa293cad9366`, [Flutter push CI run 52603987763](https://github.com/DekuWorks/DayPilot/actions/runs/52603987763) completed with these results:
+
+| Job | Result |
+| --- | --- |
+| `analyze-test` | Passed: `flutter analyze` and `flutter test` |
+| `build-ios-no-codesign` | Passed: unsigned iOS build |
+| `build-android-debug` | Failed: published `device_calendar` 3.9.0 Kotlin sources |
+
+Android now reaches `:device_calendar:compileDebugKotlin`. The published package fails on removed `PluginRegistry.Registrar` references in `DeviceCalendarPlugin.kt` and `CalendarDelegate.kt`, with related legacy registration errors. `CalendarDelegate.kt` also contains a recurrence-frequency `when` that is not exhaustive under the current Kotlin compiler. The CI-installed pub.dev package is the authoritative source for this failure; it differs from the GitHub 3.9.0 tag inspected earlier. Android compatibility work stops at this dependency-source blocker. A separately reviewed plugin source repair or migration is required; no such source/dependency change is included in this UI pass.
+
+The same run reported that `flutter_secure_storage` requires compileSdk 37 while the app uses 36. This remains an unresolved SDK compatibility warning, but the calendar-plugin source errors terminated the recorded build. The app SDK setting remains unchanged.
 
 The general project CI also exposed a time-sensitive founder-hub test fixture. That fixture now supplies the flow's existing test clock, keeping the active-subscription assertion independent of the calendar date. Production entitlement logic and test assertions are unchanged.
 
@@ -50,7 +62,7 @@ Android device-calendar import requires a separate permission review before rele
 
 ## Release boundary
 
-Review this work on its feature branch and draft pull request. A browser preview or an unsigned CI build is not a signed device release. App Store/TestFlight submission and production deployment remain separate steps after native review.
+Review this work on its feature branch and draft pull request. The browser preview supports design review, and the unsigned iOS CI build verifies compilation. The user has authorized preparing a TestFlight beta for testing and sharing. Actual release signing, App Store Connect upload, Apple processing, and TestFlight availability remain unverified until confirmed by the release workflow and Apple. The device acceptance checks above still apply. Public App Store submission and production rollout remain separate release steps.
 
 Full calendar redesign, AI brief behavior, production deep-link changes, optional 3D artwork, and a complete accessibility audit are later passes. The first pass should establish a clear and reliable everyday mobile experience before those additions.
 
