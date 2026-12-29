@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -17,8 +17,7 @@ class AppShellDestination {
   final String label;
 }
 
-/// Bottom-nav: Today · Calendar · Tasks · Insights. Profile opens from the
-/// avatar on Today. Booking and Founders Hub are reached from Today.
+/// Keep these four destinations stable. Secondary tools remain on Today.
 const kAppShellDestinations = [
   AppShellDestination(
     icon: Icons.home_outlined,
@@ -42,15 +41,21 @@ const kAppShellDestinations = [
   ),
 ];
 
-const kCapsuleBarHeight = 56.0;
+const kCapsuleBarHeight = 72.0;
 const kCapsuleBottomGap = 8.0;
-const kCapsuleHorizontalInset = 20.0;
+const kCapsuleHorizontalInset = 12.0;
 
-/// Space reserved so content clears the floating capsule + home indicator.
+/// Useful to overlays that need the navigation height. The shell itself uses
+/// bottomNavigationBar, so scrolling content never sits behind the controls.
 double capsuleNavReserve(BuildContext context) {
-  return kCapsuleBarHeight +
+  final geometry = _TabGeometry.measure(
+    context,
+    MediaQuery.sizeOf(context).width - kCapsuleHorizontalInset * 2 - 8,
+  );
+  return geometry.height +
+      8 +
       kCapsuleBottomGap +
-      MediaQuery.paddingOf(context).bottom;
+      math.max(kCapsuleBottomGap, MediaQuery.paddingOf(context).bottom);
 }
 
 class AppShell extends StatelessWidget {
@@ -60,39 +65,24 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.dp;
-    final media = MediaQuery.of(context);
-    final reserve = capsuleNavReserve(context);
     return Scaffold(
-      backgroundColor: colors.backgroundPrimary,
-      extendBody: true,
-      body: Stack(
-        children: [
-          MediaQuery(
-            data: media.copyWith(
-              padding: media.padding.copyWith(bottom: reserve),
-            ),
-            child: navigationShell,
-          ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: CapsuleTabBar(
-              selectedIndex: navigationShell.currentIndex,
-              onDestinationSelected: (index) {
-                navigationShell.goBranch(
-                  index,
-                  initialLocation: index == navigationShell.currentIndex,
-                );
-              },
-            ),
-          ),
-        ],
+      backgroundColor: context.dp.backgroundPrimary,
+      body: navigationShell,
+      bottomNavigationBar: CapsuleTabBar(
+        selectedIndex: navigationShell.currentIndex,
+        onDestinationSelected: (index) {
+          navigationShell.goBranch(
+            index,
+            initialLocation: index == navigationShell.currentIndex,
+          );
+        },
       ),
     );
   }
 }
 
-/// Instagram-style floating pill. Theme tokens only — no drop-shadow.
+/// Solid surfaces keep labels stable over every page. At large text sizes the
+/// same four destinations reflow instead of shrinking the text.
 class CapsuleTabBar extends StatelessWidget {
   const CapsuleTabBar({
     super.key,
@@ -106,39 +96,45 @@ class CapsuleTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.dp;
-    final bottom = MediaQuery.paddingOf(context).bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(
         kCapsuleHorizontalInset,
-        0,
+        kCapsuleBottomGap,
         kCapsuleHorizontalInset,
-        bottom > 0 ? bottom : kCapsuleBottomGap,
+        kCapsuleBottomGap,
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.surfacePrimary.withValues(alpha: 0.88),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: colors.borderStrong),
-            ),
-            child: SizedBox(
-              height: kCapsuleBarHeight,
-              child: Row(
+      child: Material(
+        color: colors.surfacePrimary,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: colors.borderStrong),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final geometry = _TabGeometry.measure(
+                context,
+                constraints.maxWidth,
+              );
+              return Wrap(
                 children: [
                   for (var i = 0; i < kAppShellDestinations.length; i++)
-                    Expanded(
+                    SizedBox(
+                      width: constraints.maxWidth / geometry.columns,
+                      height: geometry.rowHeight,
                       child: _CapsuleTab(
                         destination: kAppShellDestinations[i],
+                        index: i,
                         selected: i == selectedIndex,
                         onTap: () => onDestinationSelected(i),
                       ),
                     ),
                 ],
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
@@ -146,42 +142,116 @@ class CapsuleTabBar extends StatelessWidget {
   }
 }
 
+class _TabGeometry {
+  const _TabGeometry({required this.columns, required this.rowHeight});
+
+  final int columns;
+  final double rowHeight;
+
+  double get height => rowHeight * (kAppShellDestinations.length / columns);
+
+  static _TabGeometry measure(BuildContext context, double width) {
+    var textWidth = 0.0;
+    var textHeight = 0.0;
+    for (final destination in kAppShellDestinations) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: destination.label,
+          style: DefaultTextStyle.of(context).style.copyWith(
+            fontSize: 14,
+            height: 1.2,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        textScaler: MediaQuery.textScalerOf(context),
+        textDirection: Directionality.of(context),
+        maxLines: 1,
+      )..layout();
+      textWidth = math.max(textWidth, painter.width);
+      textHeight = math.max(textHeight, painter.height);
+      painter.dispose();
+    }
+    final minimumWidth = math.max(64.0, textWidth + 20);
+    final columns = width >= minimumWidth * 4
+        ? 4
+        : width >= minimumWidth * 2
+        ? 2
+        : 1;
+    return _TabGeometry(
+      columns: columns,
+      // Icon (24), gap (4), inner padding (16), outer padding (4),
+      // and the outline's layout padding (2) all sit outside the label.
+      rowHeight: math.max(kCapsuleBarHeight, (textHeight + 50).ceilToDouble()),
+    );
+  }
+}
+
 class _CapsuleTab extends StatelessWidget {
   const _CapsuleTab({
     required this.destination,
+    required this.index,
     required this.selected,
     required this.onTap,
   });
 
   final AppShellDestination destination;
+  final int index;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.dp;
-    final color = selected ? colors.accent : colors.textTertiary;
-    return InkWell(
+    return Semantics(
+      label: destination.label,
+      value: 'Tab ${index + 1} of ${kAppShellDestinations.length}',
+      button: true,
+      selected: selected,
       onTap: onTap,
-      splashColor: colors.accent.withValues(alpha: 0.12),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            selected ? destination.selected : destination.icon,
-            size: 22,
-            color: color,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            destination.label,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: color,
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          splashFactory: MediaQuery.disableAnimationsOf(context)
+              ? NoSplash.splashFactory
+              : null,
+          child: Ink(
+            decoration: BoxDecoration(
+              color: selected ? colors.surfaceSecondary : Colors.transparent,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: selected ? colors.accent : Colors.transparent,
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    selected ? destination.selected : destination.icon,
+                    size: 24,
+                    color: selected ? colors.accent : colors.textSecondary,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    destination.label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.2,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected
+                          ? colors.textPrimary
+                          : colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

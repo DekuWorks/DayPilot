@@ -146,11 +146,17 @@ extension DayPilotThemeX on BuildContext {
 }
 
 abstract final class AppTheme {
-  static ThemeData dark() => _build(DayPilotScheme.dark, Brightness.dark);
+  static ThemeData dark({bool reduceMotion = false}) =>
+      _build(DayPilotScheme.dark, Brightness.dark, reduceMotion: reduceMotion);
 
-  static ThemeData light() => _build(DayPilotScheme.light, Brightness.light);
+  static ThemeData light({bool reduceMotion = false}) =>
+      _build(DayPilotScheme.light, Brightness.light, reduceMotion: reduceMotion);
 
-  static ThemeData _build(DayPilotScheme tokens, Brightness brightness) {
+  static ThemeData _build(
+    DayPilotScheme tokens,
+    Brightness brightness, {
+    required bool reduceMotion,
+  }) {
     final isDark = brightness == Brightness.dark;
     final accent = tokens.accent;
     final scheme = isDark
@@ -202,6 +208,19 @@ abstract final class AppTheme {
       useMaterial3: true,
       brightness: brightness,
       visualDensity: VisualDensity.adaptivePlatformDensity,
+      pageTransitionsTheme: reduceMotion
+          ? const PageTransitionsTheme(
+              builders: {
+                TargetPlatform.android: _InstantPageTransitionsBuilder(),
+                TargetPlatform.iOS: _InstantPageTransitionsBuilder(),
+                TargetPlatform.macOS: _InstantPageTransitionsBuilder(),
+                TargetPlatform.windows: _InstantPageTransitionsBuilder(),
+                TargetPlatform.linux: _InstantPageTransitionsBuilder(),
+                TargetPlatform.fuchsia: _InstantPageTransitionsBuilder(),
+              },
+            )
+          : const PageTransitionsTheme(),
+      splashFactory: reduceMotion ? NoSplash.splashFactory : null,
       scaffoldBackgroundColor: tokens.backgroundPrimary,
       extensions: [tokens],
       textTheme: textTheme,
@@ -353,3 +372,25 @@ abstract final class AppTheme {
     );
   }
 }
+
+/// A visible final state with no slide, zoom, or route-transition delay.
+class _InstantPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _InstantPageTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => Duration.zero;
+
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) =>
+      child;
+}
+

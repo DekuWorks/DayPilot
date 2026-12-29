@@ -34,4 +34,32 @@ void main() {
     expect(parseThemeMode('light'), ThemeMode.light);
     expect(parseThemeMode('nope'), ThemeMode.dark);
   });
+
+  test('theme write failure is reported while the session mode still applies',
+      () async {
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(_FailingThemePreferences()),
+      ],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(themeModeProvider.notifier);
+
+    expect(await controller.setModeWithResult(ThemeMode.light), isFalse);
+    expect(container.read(themeModeProvider), ThemeMode.light);
+
+    // Preserve the public Future<void> API and behavior for existing callers.
+    final Future<void> legacySave = controller.setMode(ThemeMode.system);
+    await legacySave;
+    expect(container.read(themeModeProvider), ThemeMode.system);
+  });
 }
+
+class _FailingThemePreferences extends Fake implements SharedPreferences {
+  @override
+  String? getString(String key) => null;
+
+  @override
+  Future<bool> setString(String key, String value) async => false;
+}
+

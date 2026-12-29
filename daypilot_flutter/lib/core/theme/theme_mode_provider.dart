@@ -14,12 +14,19 @@ class ThemeModeController extends Notifier<ThemeMode> {
   }
 
   Future<void> setMode(ThemeMode mode) async {
+    await setModeWithResult(mode);
+  }
+
+  /// Applies the theme immediately and reports whether the local write saved.
+  /// Existing callers can continue using [setMode]'s `Future<void>` API.
+  Future<bool> setModeWithResult(ThemeMode mode) async {
     state = mode;
-    await ref.read(sharedPreferencesProvider).setString(
+    final saved = await ref.read(sharedPreferencesProvider).setString(
           kThemeModePrefsKey,
           persistThemeMode(mode),
         );
     await _syncPreferencesRow(mode);
+    return saved;
   }
 
   Future<void> setLight(bool light) =>
@@ -65,3 +72,4 @@ String persistThemeMode(ThemeMode mode) {
       return 'dark';
   }
 }
+

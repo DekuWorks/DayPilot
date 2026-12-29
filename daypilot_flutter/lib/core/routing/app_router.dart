@@ -40,6 +40,7 @@ import '../../features/profile/profile_screen.dart';
 import '../../features/projects/projects_screen.dart';
 import '../../features/search/search_screen.dart';
 import '../../features/settings/settings_screen.dart';
+import '../../features/settings/display_comfort_screen.dart';
 import '../../features/shell/app_shell.dart';
 import '../../features/sync/apple_calendar_flow_screen.dart';
 import '../../features/sync/calendar_auto_connect_host.dart';
@@ -184,6 +185,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SettingsScreen(),
       ),
       GoRoute(
+        path: '/settings/accessibility',
+        builder: (context, state) => const DisplayComfortScreen(),
+      ),
+      GoRoute(
         path: '/settings/founder-hub',
         builder: (context, state) => const FounderHubScreen(),
       ),
@@ -275,3 +280,4 @@ bool _isPublicRoute(String location) {
 bool _isAuthOnlyRoute(String location) {
   return const {'/login', '/signup', '/forgot-password'}.contains(location);
 }
+

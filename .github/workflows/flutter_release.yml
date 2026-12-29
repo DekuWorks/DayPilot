@@ -1,5 +1,5 @@
 # Manual release builds for TestFlight and Play internal testing.
-# See docs/MOBILE_INTERNAL_RELEASE.md for secrets and store upload steps.
+# iOS: docs/TestFlight_UI_Beta_Release.md. Android: docs/MOBILE_INTERNAL_RELEASE.md.
 
 name: Flutter release
 
@@ -12,6 +12,18 @@ on:
         default: true
       build_ios:
         description: Build iOS IPA (requires Apple signing secrets)
+        type: boolean
+        default: false
+      ios_version:
+        description: "Required for iOS: marketing version as major.minor.patch. Confirm the version in App Store Connect."
+        type: string
+        required: false
+      ios_build_number:
+        description: "Required for iOS: unused positive integer build number, checked in App Store Connect. No number is guessed."
+        type: string
+        required: false
+      upload_ios_to_testflight:
+        description: "Opt in to validate and upload for TestFlight processing. Does not submit App Store review or invite testers."
         type: boolean
         default: false
 
@@ -65,66 +77,367 @@ jobs:
           if-no-files-found: error
 
   ios-ipa:
-    if: inputs.build_ios
+    if: inputs.build_ios || inputs.upload_ios_to_testflight
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
+      - name: Initialize iOS signing workspace
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          umask 077
+          DAYPILOT_SIGNING_DIR="$RUNNER_TEMP/daypilot-ios-signing"
+          printf 'DAYPILOT_SIGNING_DIR=%s\n' "$DAYPILOT_SIGNING_DIR" >> "$GITHUB_ENV"
+          mkdir -p "$DAYPILOT_SIGNING_DIR"
       - uses: actions/checkout@v4
+      - name: Validate iOS inputs and production defines
+        env:
+          BUILD_IOS_ENABLED: ${{ inputs.build_ios }}
+          IOS_VERSION_INPUT: ${{ inputs.ios_version }}
+          IOS_BUILD_NUMBER_INPUT: ${{ inputs.ios_build_number }}
+          UPLOAD_IOS_ENABLED: ${{ inputs.upload_ios_to_testflight }}
+          FLUTTER_DART_DEFINES_JSON: ${{ secrets.FLUTTER_DART_DEFINES_JSON }}
+          IOS_DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_WIDGET_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_WIDGET_PROVISIONING_PROFILE_BASE64 }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+        run: |
+          umask 077
+          python3 - <<'PY'
+          import base64, binascii, ipaddress, json, os, re, uuid
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          def fail(message):
+              print("::error::" + message)
+              raise SystemExit(1)
+          if os.environ.get("BUILD_IOS_ENABLED") != "true":
+              fail("Enable build_ios when requesting an iOS upload.")
+          version = os.environ.get("IOS_VERSION_INPUT", "").strip()
+          build = os.environ.get("IOS_BUILD_NUMBER_INPUT", "").strip()
+          if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version):
+              fail("ios_version is required for iOS and must use major.minor.patch.")
+          if not re.fullmatch(r"[1-9]\d{0,17}", build):
+              fail("ios_build_number must be an unused positive integer of at most 18 digits. Check availability in App Store Connect.")
+          required = ["FLUTTER_DART_DEFINES_JSON", "IOS_DISTRIBUTION_CERTIFICATE_BASE64", "IOS_PROVISIONING_PROFILE_BASE64", "IOS_WIDGET_PROVISIONING_PROFILE_BASE64"]
+          if os.environ.get("UPLOAD_IOS_ENABLED") == "true":
+              required += ["APP_STORE_CONNECT_API_KEY_ID", "APP_STORE_CONNECT_API_ISSUER_ID", "APP_STORE_CONNECT_API_KEY_CONTENT"]
+          missing = [key for key in required if not os.environ.get(key, "").strip()]
+          if missing:
+              fail("Missing repository secrets: " + ", ".join(missing))
+          if os.environ.get("UPLOAD_IOS_ENABLED") == "true":
+              if not re.fullmatch(r"[A-Za-z0-9]+", os.environ["APP_STORE_CONNECT_API_KEY_ID"]):
+                  fail("APP_STORE_CONNECT_API_KEY_ID has an invalid format.")
+              try:
+                  uuid.UUID(os.environ["APP_STORE_CONNECT_API_ISSUER_ID"])
+              except ValueError:
+                  fail("APP_STORE_CONNECT_API_ISSUER_ID must be a UUID.")
+              if "-----BEGIN PRIVATE KEY-----" not in os.environ["APP_STORE_CONNECT_API_KEY_CONTENT"]:
+                  fail("APP_STORE_CONNECT_API_KEY_CONTENT must contain the complete multiline .p8 key.")
+          try:
+              defines = json.loads(os.environ["FLUTTER_DART_DEFINES_JSON"])
+          except ValueError:
+              fail("FLUTTER_DART_DEFINES_JSON must be valid JSON; values were not printed.")
+          if not isinstance(defines, dict):
+              fail("FLUTTER_DART_DEFINES_JSON must be a JSON object.")
+          # Keep this list aligned with lib/core/config/daypilot_env.dart.
+          required_defines = {"SUPABASE_URL", "SUPABASE_ANON_KEY", "DAYPILOT_API_URL"}
+          optional_defines = {"FIREBASE_PROJECT_ID", "FIREBASE_API_KEY", "FIREBASE_MESSAGING_SENDER_ID", "FIREBASE_ANDROID_APP_ID", "FIREBASE_IOS_APP_ID", "FIREBASE_STORAGE_BUCKET"}
+          allowed_defines = required_defines | optional_defines
+          if set(defines) - allowed_defines:
+              fail("Production defines contain unsupported names. Use only the client fields documented in docs/TestFlight_UI_Beta_Release.md.")
+          for key in sorted(allowed_defines):
+              if key in defines:
+                  if not isinstance(defines[key], str):
+                      fail("Production defines require a string for " + key + ".")
+                  defines[key] = defines[key].strip()
+          for key in sorted(required_defines):
+              if not defines.get(key):
+                  fail("Production defines require a nonempty string for " + key + ".")
+          client_key = defines["SUPABASE_ANON_KEY"]
+          if re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", client_key):
+              pass
+          elif re.fullmatch(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", client_key):
+              # Configuration-only role check. This does not authenticate or verify a JWT signature.
+              payload_segment = client_key.split(".")[1]
+              try:
+                  payload_bytes = base64.b64decode(payload_segment + "=" * (-len(payload_segment) % 4), altchars=b"-_", validate=True)
+                  payload = json.loads(payload_bytes)
+              except (ValueError, UnicodeDecodeError, binascii.Error):
+                  fail("SUPABASE_ANON_KEY must be a publishable key or a legacy JWT with an anon role.")
+              if not isinstance(payload, dict) or payload.get("role") != "anon":
+                  fail("SUPABASE_ANON_KEY must use the anon role; privileged or user-session JWTs are not allowed in client configuration.")
+          else:
+              fail("SUPABASE_ANON_KEY must be a publishable key or a legacy anon JWT, never a secret or backend key.")
+          for key in ("SUPABASE_URL", "DAYPILOT_API_URL"):
+              try:
+                  url = urlsplit(defines[key])
+                  host = (url.hostname or "").lower()
+              except ValueError:
+                  fail(key + " must be a valid production HTTPS URL.")
+              if url.scheme != "https" or not host or url.username or url.password:
+                  fail(key + " must use HTTPS without embedded credentials.")
+              if host == "localhost" or host.endswith((".localhost", ".local")):
+                  fail(key + " must not use a local development host.")
+              try:
+                  address = ipaddress.ip_address(host)
+              except ValueError:
+                  address = None
+              if address is not None and not address.is_global:
+                  fail(key + " must not use a private, loopback, or emulator address.")
+          output = Path("dart-define.prod.json")
+          output.write_text(json.dumps(defines), encoding="utf-8")
+          output.chmod(0o600)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write("DAYPILOT_IOS_VERSION=" + version + "\nDAYPILOT_IOS_BUILD_NUMBER=" + build + "\n")
+          print("iOS inputs and production define structure validated without printing configuration values.")
+          PY
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.47.7"
           cache: true
-      - name: Require Apple signing secrets
-        env:
-          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
-          ASC_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
-          IOS_CERT: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
-          IOS_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+      - name: Check Apple build and upload tools
         run: |
-          missing=0
-          for v in "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$ASC_KEY" "$IOS_CERT" "$IOS_PROFILE"; do
-            [ -z "$v" ] && missing=1
-          done
-          if [ "$missing" -eq 1 ]; then
-            echo "::error::iOS release requires App Store Connect API key + distribution cert + provisioning profile secrets. See docs/MOBILE_INTERNAL_RELEASE.md."
-            exit 1
-          fi
-      - name: Install distribution certificate and profile
+          python3 - <<'PY'
+          import re, subprocess
+          xcode = subprocess.check_output(["xcodebuild", "-version"], text=True)
+          sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-version"], text=True).strip()
+          match = re.search(r"Xcode\s+(\d+)", xcode)
+          if not match or int(match.group(1)) < 26 or int(sdk.split(".")[0]) < 26:
+              print("::error::Apple's current iOS upload requirements need Xcode 26+ and an iOS 26+ SDK.")
+              raise SystemExit(1)
+          print(xcode.strip())
+          print("iOS SDK " + sdk)
+          PY
+          xcrun --find altool
+      - name: Install certificate and both App Store profiles
         env:
-          IOS_CERT: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
-          IOS_CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
-          IOS_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          IOS_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_WIDGET_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_WIDGET_PROVISIONING_PROFILE_BASE64 }}
         run: |
-          CERT_PATH=$RUNNER_TEMP/distribution.p12
-          PROFILE_PATH=$RUNNER_TEMP/daypilot.mobileprovision
-          echo "$IOS_CERT" | base64 --decode > "$CERT_PATH"
-          echo "$IOS_PROFILE" | base64 --decode > "$PROFILE_PATH"
-          security create-keychain -p actions build.keychain
-          security default-keychain -s build.keychain
-          security unlock-keychain -p actions build.keychain
-          security import "$CERT_PATH" -k build.keychain -P "$IOS_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k actions build.keychain
-          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          cp "$PROFILE_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/
-      - name: Write production dart-defines
-        env:
-          FLUTTER_DART_DEFINES_JSON: ${{ secrets.FLUTTER_DART_DEFINES_JSON }}
-        run: printf '%s' "$FLUTTER_DART_DEFINES_JSON" > dart-define.prod.json
+          set -euo pipefail
+          umask 077
+          mkdir -p "$DAYPILOT_SIGNING_DIR"
+          python3 - <<'PY'
+          import base64, os
+          from pathlib import Path
+          root = Path(os.environ["DAYPILOT_SIGNING_DIR"])
+          for key, filename in (("IOS_DISTRIBUTION_CERTIFICATE_BASE64", "distribution.p12"), ("IOS_PROVISIONING_PROFILE_BASE64", "main.mobileprovision"), ("IOS_WIDGET_PROVISIONING_PROFILE_BASE64", "widget.mobileprovision")):
+              try:
+                  data = base64.b64decode("".join(os.environ[key].split()), validate=True)
+              except (ValueError, KeyError):
+                  print("::error::" + key + " must contain valid Base64.")
+                  raise SystemExit(1)
+              (root / filename).write_bytes(data)
+          PY
+          DAYPILOT_KEYCHAIN_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          security create-keychain -p "$DAYPILOT_KEYCHAIN_PASSWORD" "$DAYPILOT_SIGNING_DIR/signing.keychain-db"
+          security set-keychain-settings -lut 21600 "$DAYPILOT_SIGNING_DIR/signing.keychain-db"
+          security unlock-keychain -p "$DAYPILOT_KEYCHAIN_PASSWORD" "$DAYPILOT_SIGNING_DIR/signing.keychain-db"
+          security import "$DAYPILOT_SIGNING_DIR/distribution.p12" \
+            -k "$DAYPILOT_SIGNING_DIR/signing.keychain-db" \
+            -P "$IOS_DISTRIBUTION_CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+            -k "$DAYPILOT_KEYCHAIN_PASSWORD" "$DAYPILOT_SIGNING_DIR/signing.keychain-db" >/dev/null
+          security list-keychains -d user -s "$DAYPILOT_SIGNING_DIR/signing.keychain-db"
+          security cms -D -i "$DAYPILOT_SIGNING_DIR/main.mobileprovision" > "$DAYPILOT_SIGNING_DIR/main.plist"
+          security cms -D -i "$DAYPILOT_SIGNING_DIR/widget.mobileprovision" > "$DAYPILOT_SIGNING_DIR/widget.plist"
+          python3 - <<'PY'
+          import datetime, json, os, plistlib, shutil, uuid
+          from pathlib import Path
+          root = Path(os.environ["DAYPILOT_SIGNING_DIR"])
+          installed = []
+          for label, name, bundle in (("main", "DayPilot App Store", "com.dekuworks.daypilot"), ("widget", "DayPilot Widgets App Store", "com.dekuworks.daypilot.widgets")):
+              with (root / (label + ".plist")).open("rb") as source:
+                  profile = plistlib.load(source)
+              entitlements = profile.get("Entitlements", {})
+              expiry = profile.get("ExpirationDate")
+              if isinstance(expiry, datetime.datetime) and expiry.tzinfo is None:
+                  expiry = expiry.replace(tzinfo=datetime.timezone.utc)
+              valid = (profile.get("Name") == name
+                  and "KR52VK4ZKR" in profile.get("TeamIdentifier", [])
+                  and entitlements.get("application-identifier", "").endswith("." + bundle)
+                  and "group.com.dekuworks.daypilot" in entitlements.get("com.apple.security.application-groups", [])
+                  and entitlements.get("get-task-allow") is False
+                  and "ProvisionedDevices" not in profile
+                  and not profile.get("ProvisionsAllDevices", False)
+                  and isinstance(expiry, datetime.datetime)
+                  and expiry > datetime.datetime.now(datetime.timezone.utc))
+              if label == "main":
+                  valid = valid and "Default" in entitlements.get("com.apple.developer.applesignin", [])
+              try:
+                  profile_uuid = str(uuid.UUID(profile.get("UUID", ""))).upper()
+              except (ValueError, TypeError, AttributeError):
+                  valid = False
+              if not valid:
+                  print("::error::The " + label + " profile must be an unexpired App Store profile matching the existing team, bundle, profile name, and capabilities.")
+                  raise SystemExit(1)
+              for directory in (Path.home() / "Library/Developer/Xcode/UserData/Provisioning Profiles", Path.home() / "Library/MobileDevice/Provisioning Profiles"):
+                  directory.mkdir(parents=True, exist_ok=True)
+                  destination = directory / (profile_uuid + ".mobileprovision")
+                  shutil.copy2(root / (label + ".mobileprovision"), destination)
+                  destination.chmod(0o600)
+                  installed.append(str(destination))
+                  (root / "installed-profiles.json").write_text(json.dumps(installed), encoding="utf-8")
+          print("Both App Store provisioning profiles validated and installed.")
+          PY
+      - name: Align versions in this build workspace
+        run: |
+          python3 - <<'PY'
+          import os, plistlib, re
+          from pathlib import Path
+          version = os.environ["DAYPILOT_IOS_VERSION"]
+          build = os.environ["DAYPILOT_IOS_BUILD_NUMBER"]
+          project = Path("ios/Runner.xcodeproj/project.pbxproj")
+          source = project.read_text(encoding="utf-8")
+          for bundle in ("com.dekuworks.daypilot", "com.dekuworks.daypilot.widgets"):
+              if "PRODUCT_BUNDLE_IDENTIFIER = " + bundle + ";" not in source:
+                  print("::error::Expected DayPilot app and widget targets were not found.")
+                  raise SystemExit(1)
+          counts = {"CURRENT_PROJECT_VERSION": 0, "MARKETING_VERSION": 0}
+          pattern = re.compile(r"^([ \t]*)(CURRENT_PROJECT_VERSION|MARKETING_VERSION)([ \t]*=[ \t]*)[^;\r\n]+(;[ \t]*)$", re.MULTILINE)
+          def replace(match):
+              key = match.group(2)
+              counts[key] += 1
+              value = build if key == "CURRENT_PROJECT_VERSION" else version
+              return match.group(1) + key + match.group(3) + value + match.group(4)
+          updated = pattern.sub(replace, source)
+          if counts["CURRENT_PROJECT_VERSION"] < 6 or counts["MARKETING_VERSION"] < 3:
+              print("::error::Expected Runner/widget version settings were not found; no update was written.")
+              raise SystemExit(1)
+          project.write_text(updated, encoding="utf-8")
+          with Path("ios/ExportOptions.plist").open("rb") as source:
+              options = plistlib.load(source)
+          options["manageAppVersionAndBuildNumber"] = False
+          with (Path(os.environ["DAYPILOT_SIGNING_DIR"]) / "ExportOptions.plist").open("wb") as output:
+              plistlib.dump(options, output)
+          print("Version settings aligned in this ephemeral checkout; repository versions are not committed.")
+          PY
       - run: flutter pub get
       - run: pod install --repo-update
         working-directory: daypilot_flutter/ios
-      - name: Build IPA
-        env:
-          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
-          ASC_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+      - name: Build signed IPA
         run: |
-          mkdir -p ~/.appstoreconnect/private_keys
-          echo "$ASC_KEY" > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
           flutter build ipa --release --dart-define-from-file=dart-define.prod.json \
-            --export-options-plist=ios/ExportOptions.plist
+            --build-name="$DAYPILOT_IOS_VERSION" --build-number="$DAYPILOT_IOS_BUILD_NUMBER" \
+            --export-options-plist="$DAYPILOT_SIGNING_DIR/ExportOptions.plist"
+      - name: Verify exported app and widget metadata
+        run: |
+          python3 - <<'PY'
+          import os, plistlib, zipfile
+          from pathlib import Path, PurePosixPath
+          def fail(message):
+              print("::error::" + message)
+              raise SystemExit(1)
+          files = list(Path("build/ios/ipa").glob("*.ipa"))
+          if len(files) != 1:
+              fail("Expected exactly one exported IPA. Check the signing/export logs.")
+          expected = {"com.dekuworks.daypilot": False, "com.dekuworks.daypilot.widgets": False}
+          with zipfile.ZipFile(files[0]) as ipa:
+              for name in ipa.namelist():
+                  parts = PurePosixPath(name).parts
+                  main = len(parts) == 3 and parts[0] == "Payload" and parts[1].endswith(".app") and parts[2] == "Info.plist"
+                  extension = len(parts) == 5 and parts[0] == "Payload" and parts[2] == "PlugIns" and parts[3].endswith(".appex") and parts[4] == "Info.plist"
+                  if not (main or extension):
+                      continue
+                  data = plistlib.loads(ipa.read(name))
+                  bundle = data.get("CFBundleIdentifier")
+                  if main and bundle != "com.dekuworks.daypilot":
+                      fail("The exported main app bundle identifier is not DayPilot.")
+                  if bundle not in expected:
+                      continue
+                  if data.get("CFBundleShortVersionString") != os.environ["DAYPILOT_IOS_VERSION"] or data.get("CFBundleVersion") != os.environ["DAYPILOT_IOS_BUILD_NUMBER"]:
+                      fail("The exported app and widget must both match the requested version and build.")
+                  if main:
+                      schemes = [scheme for entry in data.get("CFBundleURLTypes", []) for scheme in entry.get("CFBundleURLSchemes", [])]
+                      if "com.daypilot.daypilot" not in schemes:
+                          fail("The existing authentication callback scheme is missing.")
+                  expected[bundle] = True
+          if not all(expected.values()):
+              fail("The IPA must contain both the DayPilot app and its widget.")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write("DAYPILOT_IPA_PATH=" + str(files[0].resolve()) + "\n")
+          print("Exported app/widget identifiers and requested versions verified.")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: daypilot-ios-ipa
-          path: build/ios/ipa/*.ipa
+          path: daypilot_flutter/build/ios/ipa/*.ipa
           if-no-files-found: error
+          retention-days: 7
+      - name: Prepare App Store Connect upload key
+        if: inputs.upload_ios_to_testflight
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+        run: |
+          umask 077
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          directory = Path.home() / ".appstoreconnect/private_keys"
+          directory.mkdir(parents=True, exist_ok=True)
+          key = directory / ("AuthKey_" + os.environ["APP_STORE_CONNECT_API_KEY_ID"] + ".p8")
+          key.write_text(os.environ["APP_STORE_CONNECT_API_KEY_CONTENT"].strip() + "\n", encoding="utf-8")
+          key.chmod(0o600)
+          (Path(os.environ["DAYPILOT_SIGNING_DIR"]) / "installed-api-key.txt").write_text(str(key), encoding="utf-8")
+          PY
+      - name: Validate IPA with App Store Connect
+        if: inputs.upload_ios_to_testflight
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+        run: |
+          xcrun altool --validate-app --file "$DAYPILOT_IPA_PATH" --type ios \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format json
+      - name: Upload IPA for TestFlight processing
+        if: inputs.upload_ios_to_testflight
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+        run: |
+          xcrun altool --upload-app --file "$DAYPILOT_IPA_PATH" --type ios \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format json
+          {
+            echo "### DayPilot iOS upload"
+            echo "Apple's upload command completed for $DAYPILOT_IOS_VERSION ($DAYPILOT_IOS_BUILD_NUMBER)."
+            echo "Verify processing in App Store Connect before assigning a TestFlight group."
+            echo "No App Store review or tester invitations were submitted."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Record export-only result
+        if: inputs.upload_ios_to_testflight == false
+        run: |
+          {
+            echo "### DayPilot iOS export"
+            echo "Signed IPA exported for $DAYPILOT_IOS_VERSION ($DAYPILOT_IOS_BUILD_NUMBER)."
+            echo "Upload was not requested. The daypilot-ios-ipa artifact is retained for seven days."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Clean up temporary signing material
+        if: always()
+        working-directory: ${{ github.workspace }}
+        run: |
+          export DAYPILOT_SIGNING_DIR="${DAYPILOT_SIGNING_DIR:-$RUNNER_TEMP/daypilot-ios-signing}"
+          if [ -f "$DAYPILOT_SIGNING_DIR/signing.keychain-db" ]; then
+            security delete-keychain "$DAYPILOT_SIGNING_DIR/signing.keychain-db" || \
+              echo "::warning::Temporary keychain removal failed; continue cleaning the other release files."
+          fi
+          python3 - <<'PY'
+          import json, os, shutil
+          from pathlib import Path
+          root = Path(os.environ["DAYPILOT_SIGNING_DIR"])
+          manifest = root / "installed-profiles.json"
+          if manifest.exists():
+              for name in json.loads(manifest.read_text(encoding="utf-8")):
+                  Path(name).unlink(missing_ok=True)
+          api_key = root / "installed-api-key.txt"
+          if api_key.exists():
+              Path(api_key.read_text(encoding="utf-8")).unlink(missing_ok=True)
+          (Path(os.environ["GITHUB_WORKSPACE"]) / "daypilot_flutter/dart-define.prod.json").unlink(missing_ok=True)
+          shutil.rmtree(root, ignore_errors=True)
+          PY
+
