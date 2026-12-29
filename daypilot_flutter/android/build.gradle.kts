@@ -18,7 +18,7 @@ subprojects {
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 
-// device_calendar 3.9.0 predates AGP 8's required library namespace.
+// device_calendar 3.9.0 needs an AGP 8 namespace and matching JVM targets.
 // Remove this shim after a separately tested calendar-plugin migration.
 subprojects {
     if (name == "device_calendar") {
@@ -26,6 +26,11 @@ subprojects {
             extensions.configure<LibraryExtension> {
                 if (namespace.isNullOrBlank()) {
                     namespace = "com.builttoroam.devicecalendar"
+                }
+                // The pinned toolchain compiles this plugin's Kotlin for JVM 17.
+                compileOptions {
+                    sourceCompatibility = JavaVersion.VERSION_17
+                    targetCompatibility = JavaVersion.VERSION_17
                 }
             }
         }
